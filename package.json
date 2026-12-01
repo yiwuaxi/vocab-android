@@ -1,0 +1,19 @@
+{
+  "name": "vocab-android",
+  "version": "2.17.0-rc",
+  "private": true,
+  "description": "离线单词本 Android 应用",
+  "scripts": {
+    "test": "node www/verify.mjs",
+    "sync": "cap sync android"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.5.3"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.5.3",
+    "@capacitor/android": "8.5.3"
+  },
+  "license": "MIT",
+  "type": "module"
+}

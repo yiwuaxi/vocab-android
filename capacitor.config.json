@@ -1,0 +1,11 @@
+{
+  "appId": "com.lcd.vocab",
+  "appName": "单词本",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>单词本 v2</title>
+<!--
+  【可选：安卓壳 / 外部同步钩子 EXT_SYNC】
+  如果把这个文件装进一个安卓壳（WebView）里，可以让壳注入一个全局对象：
+      window.EXT_SYNC = { push: function(str){ ...保存 str... }, pull: function(){ return 文档对象或 null; } }
+  - push(str)：每次本页保存成功后（节流 600ms）把整份 JSON 文本交给壳，壳可以写到 SAF 目录/网盘。
+  - pull()：启动读数据之后调用一次；只有壳那边存的文档 updatedAt 比本地新、或本地为空时，才会问你是否用壳的那份覆盖本地（平时静默保留本地）。
+  没有 EXT_SYNC 时这两个钩子直接跳过，浏览器里打开完全不受影响（零外部请求）。
+  【文件和剪贴板】导出/导入走浏览器自带的下载与文件选择（JSON / TXT 都支持）；
+  在安卓 WebView 里如果下载被拦，用弹窗里的「复制」按钮做备份。
+-->
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;scroll-padding-bottom:170px}
+body{font-family:-apple-system,"Noto Sans SC","PingFang SC",system-ui,sans-serif;background:#f4f5f9;margin:0;padding:10px;color:#1f2937;font-size:16px;line-height:1.45}
+#app{max-width:680px;margin:0 auto;padding-bottom:calc(24px + var(--kb,0px))}
+.page{display:none}
+.page.active{display:block}
+h1{font-size:19px;margin:2px 0 10px}
+h3{margin:0 0 10px;font-size:17px}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.btn{display:block;width:100%;min-height:50px;padding:12px 14px;border:0;border-radius:12px;font-size:17px;font-weight:600;font-family:inherit;cursor:pointer;margin:0 0 10px;background:#eef0f8;color:#1f2937}
+.btn:last-child{margin-bottom:0}
+.btn:active{filter:brightness(.93)}
+.btn-primary{background:#6366f1;color:#fff}
+.btn-success{background:#10b981;color:#fff}
+.btn-danger{background:#ef4444;color:#fff}
+.btn-sm{min-height:44px;font-size:15px;padding:8px 10px}
+.row{display:flex;gap:8px}
+.row>.btn{flex:1;margin-bottom:0}
+.row+.row,.row+.btn,.btn+.row{margin-top:8px}
+.stat{display:flex;gap:8px;margin-bottom:12px}
+.stat>div{flex:1;background:#fff;border-radius:14px;padding:10px 6px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.stat .num{font-size:24px;font-weight:700;color:#6366f1}
+.stat .lbl{font-size:12px;color:#6b7280;margin-top:2px}
+input,textarea{width:100%;padding:12px;border:1px solid #e5e7eb;border-radius:10px;font-size:16px;font-family:inherit;margin-bottom:10px;background:#fafbfd;color:#1f2937}
+textarea{font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.5}
+label{display:block;font-size:13px;color:#6b7280;margin-bottom:4px;font-weight:500}
+.prompt{font-size:28px;font-weight:700;text-align:center;padding:14px 0;word-break:break-word;line-height:1.35}
+.mono{font-family:ui-monospace,Menlo,monospace;letter-spacing:.4px}
+.answer{font-size:20px;color:#047857;font-weight:600;text-align:center;padding:12px 0 2px;border-top:1px dashed #e5e7eb;margin-top:8px;word-break:break-word;line-height:1.5}
+.label{font-size:12px;color:#6366f1;font-weight:700;letter-spacing:1px;text-align:center;margin-bottom:4px}
+.meta{font-size:13px;color:#6b7280;margin-bottom:8px;line-height:1.5}
+.hint{font-size:12px;color:#9ca3af;line-height:1.6}
+.kbd{display:inline-block;padding:1px 6px;background:rgba(0,0,0,.08);border-radius:5px;font-family:ui-monospace,monospace;font-size:12px}
+.btn-primary .kbd,.btn-danger .kbd,.btn-success .kbd,.btn-warn .kbd{background:rgba(255,255,255,.25)}
+.chips{display:flex;gap:8px;margin-bottom:10px}
+.chip{flex:1;min-height:50px;border:2px solid #e5e7eb;background:#fff;border-radius:12px;font-size:14px;font-weight:600;font-family:inherit;color:#9ca3af;cursor:pointer;padding:6px 2px;line-height:1.25;text-align:center}
+.chip.on{border-color:#6366f1;background:#eef0ff;color:#4338ca}
+.chip.lock{cursor:default}
+.chip small{display:block;font-size:11px;font-weight:500;color:#9ca3af;margin-top:2px}
+.chip.on small{color:#6366f1}
+.status{display:flex;gap:8px;flex-wrap:wrap;font-size:12px}
+.status span{padding:5px 10px;border-radius:12px;font-weight:600;background:#eef0f8;color:#6b7280}
+.status .ok{background:#d1fae5;color:#047857}
+.status .merge{background:#dbeafe;color:#1d4ed8}
+.status .skip{background:#fef3c7;color:#b45309}
+.item{background:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px;box-shadow:0 2px 10px rgba(0,0,0,.06);display:flex;gap:10px;align-items:flex-start}
+.item.sel{outline:2px solid #6366f1}
+.item .text{flex:1;min-width:0}
+.item .en{font-size:17px;font-weight:700;font-family:ui-monospace,Menlo,monospace;word-break:break-word}
+.item .cn{font-size:14px;margin-top:3px;color:#374151;word-break:break-word}
+.item .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag{font-size:11px;font-weight:600;padding:3px 8px;border-radius:10px;background:#f0f1f7;color:#6b7280;white-space:nowrap}
+.tag.due-now{background:#fef3c7;color:#92400e}
+.tag.done{background:#d1fae5;color:#047857}
+.acts{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+.ib{width:44px;height:44px;border-radius:50%;border:0;font-size:16px;cursor:pointer;background:#eef0f8;color:#4338ca;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1.1}
+.ib.del{background:#fee2e2;color:#ef4444}
+.ib .ib-k{font-size:9px;font-weight:700;opacity:.75;margin-top:1px;letter-spacing:0}
+.ib:has(.ib-k){height:auto;min-height:44px;padding:5px 0;border-radius:22px}
+.diff-scroll{overflow-x:auto}
+.diff-line{width:max-content;white-space:nowrap;font-family:ui-monospace,Menlo,monospace;font-size:18px;line-height:1.6}
+.diff-line span{display:inline-block;width:1em;text-align:center}
+.diff-ok{color:#047857}
+.diff-bad{color:#dc2626;font-weight:700;background:#fef2f2;border-radius:3px}
+.lib-search{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.lib-search input{min-width:0;margin:0}
+.lib-search button{width:auto;margin:0;white-space:nowrap}
+.lib-search button[hidden]{display:none}
+.ok-t{color:#047857}
+.bad-t{color:#dc2626}
+.exp{background:#f9fafb;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:13px;color:#374151;word-break:break-word}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:rgba(17,24,39,.92);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:120;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+.banner{display:none;background:#dc2626;color:#fff;padding:10px 12px;font-size:13px;border-radius:10px;margin-bottom:10px;line-height:1.5}
+.banner.show{display:block}
+.mask{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;padding:14px;overflow:auto}
+.mask.show{display:block}
+.box{background:#fff;border-radius:16px;padding:16px;max-width:620px;margin:16px auto;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.pre{white-space:pre-wrap;font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.7;background:#f9fafb;border-radius:10px;padding:10px;max-height:58vh;overflow:auto;word-break:break-word}
+@media (orientation:landscape) and (max-height:540px){
+  .prompt{font-size:22px;padding:8px 0}
+  .stat>div{padding:6px}
+  .stat .num{font-size:20px}
+  .card{padding:10px;margin-bottom:8px}
+  .btn{min-height:44px;font-size:16px;margin-bottom:8px}
+  .box{margin:6px auto}
+}
+</style>
+</head>
+<body>
+
+<div id="banner" class="banner"></div>
+
+<div id="app">
+
+  <div class="page active" id="p-decks">
+    <h1>单词本 · 词库</h1>
+    <div class="card">
+      <button class="btn btn-primary" onclick="newDeck()">新建词库 <span class="kbd">N</span></button>
+      <button class="btn" style="margin-top:8px" onclick="openImport(false)">导入词库 JSON <span class="kbd">I</span></button>
+      <button class="btn" style="margin-top:8px" onclick="openKeys()">⌨️ 快捷键表 <span class="kbd">K</span></button>
+    </div>
+    <div id="deck-list"></div>
+    <div id="store-line" class="hint" style="text-align:center;padding:8px 2px 2px;cursor:pointer" onclick="openAdv()"></div>
+  </div>
+
+  <div class="page" id="p-home">
+    <div class="card" id="folder-warn" style="display:none;border:2px solid #f59e0b;background:#fffbeb"></div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn btn-sm" onclick="goBack()">‹ 词库列表 <span class="kbd">Q</span></button>
+      <button class="btn btn-sm" onclick="renameDeck()">✏️ 改名 <span class="kbd">W</span></button>
+    </div>
+    <h1 id="home-title">词库</h1>
+    <div class="stat">
+      <div><div class="num" id="s-total">0</div><div class="lbl">词库总数</div></div>
+      <div><div class="num" id="s-bank">0</div><div class="lbl">词库待学</div></div>
+      <div><div class="num" id="s-due">0</div><div class="lbl">今日复习</div></div>
+      <div><div class="num" id="s-learn">0</div><div class="lbl">今日学习</div></div>
+    </div>
+    <div class="card">
+      <div style="font-size:16px;font-weight:700;margin-bottom:8px">📅 本词库每日学习上限</div>
+      <div class="row" style="align-items:flex-start">
+        <input id="home-daily" type="number" min="1" max="500" onchange="saveDailyLimit(this.value)" onkeydown="if(event.key==='Enter'&&event.isComposing!==true&&event.keyCode!==229){event.preventDefault();saveDailyLimit(this.value);}">
+        <button class="btn btn-sm" style="flex:0 0 104px" onclick="saveDailyLimit($('home-daily').value)">保存上限 <span class="kbd">D</span></button>
+      </div>
+      <div class="hint" id="home-daily-hint" style="text-align:left;margin-top:6px"></div>
+    </div>
+    <div class="card">
+      <label>本次要用的测试（<span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> 切换）</label>
+      <div class="chips" id="home-chips"></div>
+      <div class="hint" id="home-chip-hint" style="text-align:left"></div>
+    </div>
+    <div class="card">
+      <div style="font-size:16px;font-weight:700;margin-bottom:8px">🆕 学习新词（词库 → 在学）</div>
+      <div class="hint" id="learn-line" style="text-align:left;margin-bottom:10px"></div>
+      <button class="btn btn-primary" onclick="goLearn()"><span id="btn-learn-label">开始学习新词</span> <span class="kbd">G</span></button>
+      <div class="row" style="margin-top:8px">
+        <button class="btn btn-sm" onclick="goPickManual()">✋ 手动挑 <span class="kbd">M</span></button>
+        <button class="btn btn-sm" onclick="pickBankWords(false)">🔢 顺序挑 <span class="kbd">O</span></button>
+        <button class="btn btn-sm" onclick="pickBankWords(true)">🎲 随机挑 <span class="kbd">J</span></button>
+      </div>
+    </div>
+    <div class="card">
+      <div style="font-size:16px;font-weight:700;margin-bottom:8px">🔁 复习（在学的词）</div>
+      <div class="hint" id="review-line" style="text-align:left;margin-bottom:10px"></div>
+      <button class="btn btn-primary" onclick="startReview()"><span id="btn-review-label">开始今日复习</span> <span class="kbd">R</span></button>
+      <button class="btn" style="margin-top:8px" onclick="goAdd()">添加词条 <span class="kbd">A</span></button>
+      <button class="btn" style="margin-top:8px" onclick="nav('p-lib')">查看词库 <span class="kbd">L</span></button>
+      <button class="btn" style="margin-top:8px" onclick="openSettings()">⚙️ 间隔设置 <span class="kbd">S</span></button>
+      <button class="btn" style="margin-top:8px" onclick="openExport()">导出词库 JSON <span class="kbd">E</span></button>
+      <button class="btn" style="margin-top:8px" onclick="openImport(true)">导入到本词库 <span class="kbd">I</span></button>
+      <button class="btn" style="margin-top:8px" onclick="openKeys()">⌨️ 快捷键表 <span class="kbd">K</span></button>
+    </div>
+  </div>
+
+  <div class="page" id="p-add">
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn btn-sm" onclick="goBack()">‹ 返回 <span class="kbd">Q</span></button>
+    </div>
+    <div class="meta">中文 → <span class="kbd">Enter</span> → 英文 → <span class="kbd">Enter</span> 保存，自动回到中文框</div>
+    <div class="card">
+      <div class="status" id="add-status">
+        <span class="ok">新增 <b id="cnt-add">0</b></span>
+        <span class="merge">合并 <b id="cnt-merge">0</b></span>
+        <span class="skip">跳过 <b id="cnt-skip">0</b></span>
+      </div>
+    </div>
+    <div class="card">
+      <label>中文 / 含义</label>
+      <input id="in-cn" type="text" placeholder="例如：丰富的，充裕的" autocomplete="off">
+      <label>英文（单词 / 词组 / 句子）</label>
+      <input id="in-en" type="text" placeholder="例如：abundant" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <button class="btn btn-primary" onclick="saveCurrentItem()">保存 <span class="kbd">Enter</span></button>
+    </div>
+    <div class="card" id="recent-card" style="display:none">
+      <div class="hint" style="text-align:left;margin-bottom:8px">最近添加</div>
+      <div id="recent-list"></div>
+    </div>
+  </div>
+
+  <div class="page" id="p-review">
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn btn-sm" onclick="pauseReview()">‹ 暂停 <span class="kbd">Q</span></button>
+      <button class="btn btn-sm" onclick="editCurrent()">✏️ 改词 <span class="kbd">E</span></button>
+    </div>
+    <div class="chips" id="rev-chips"></div>
+    <div class="meta" id="rev-round" style="text-align:center">—</div>
+    <div class="card" id="rev-card"></div>
+    <div id="rev-actions"></div>
+    <div class="hint" id="rev-hint" style="text-align:center"></div>
+  </div>
+
+  <div class="page" id="p-done">
+    <div class="card" style="text-align:center">
+      <div style="font-size:52px">🎉</div>
+      <h1 id="done-title">本次复习完成！</h1>
+      <div class="meta" id="done-sub"></div>
+      <button class="btn btn-primary" onclick="goBack()">返回词库首页 <span class="kbd">H</span> <span class="kbd">Q</span></button>
+    </div>
+  </div>
+
+  <div class="page" id="p-lib">
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn btn-sm" onclick="goBack()">‹ 返回 <span class="kbd">Q</span></button>
+      <button class="btn btn-sm" onclick="nav('p-trash')">🗑 回收站 <span class="kbd">T</span> <span class="kbd" id="trash-count"></span></button>
+    </div>
+    <div class="lib-search">
+      <input id="lib-search" type="search" aria-label="检索当前词库" placeholder="搜索英文单词或中文释义" oninput="setLibSearch(this.value)">
+      <button class="btn btn-sm" id="lib-search-clear" onclick="setLibSearch('')" hidden>清空</button>
+    </div>
+    <div class="chips" id="lib-chips"></div>
+    <div class="card" id="pick-bar" style="display:none"></div>
+    <div class="meta" style="text-align:left">在学的词按下次复习日期排序（词库词汇排在最后），三个模式各自显示等级与日期。↑↓ 选择 · E 编辑 · X 删除 · F 切筛选 · P 挑词 · T 回收站 · Q 返回。</div>
+    <div id="lib-list"></div>
+  </div>
+
+  <div class="page" id="p-trash">
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn btn-sm" onclick="goBack()">‹ 返回 <span class="kbd">Q</span></button>
+      <button class="btn btn-sm btn-danger" onclick="clearTrash()">清空回收站 <span class="kbd">C</span></button>
+    </div>
+    <button class="btn btn-primary" style="margin-bottom:10px" onclick="restoreAll()">♻️ 全部恢复到词库 <span class="kbd">A</span></button>
+    <div class="meta" style="text-align:left">软删除的词条在这里，可以恢复。↑↓ 选择 · R 恢复 · X 彻底删除 · A 全部恢复 · Q 返回。</div>
+    <div id="trash-list"></div>
+  </div>
+
+  <div class="page" id="p-adv">
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn btn-sm" onclick="goBack()">‹ 返回 <span class="kbd">Q</span></button>
+    </div>
+    <h1>⚙️ 高级设置</h1>
+    <div class="card" id="adv-folder-warn" style="display:none;border:2px solid #ef4444;background:#fef2f2"></div>
+    <div class="card">
+      <div style="font-size:16px;font-weight:700;margin-bottom:6px">🗂 外部自动保存</div>
+      <div class="hint" id="sync-status" style="text-align:left;margin-bottom:10px"></div>
+      <div class="hint" id="sync-note" style="text-align:left;margin-bottom:10px">口径：单设备使用，<strong>平时以本地为准、启动不打扰</strong>——只有「外部数据比本地新」（如换机恢复）或「本地为空」（新装/重装）才会问你是否读回；其余情况静默保留本地，并自动把本地写出去对齐外部。本地为空时暂停写入外部，防止空库覆盖备份。外部文件卸载不会丢，重装后重新授权一次即可读回。每次改动会自动写 <code>vocab-auto.json</code>，并保留最近 7 份按日期命名的备份。</div>
+      <button class="btn btn-primary" onclick="pickFolderNow()">📁 选择 / 更换文件夹</button>
+      <button class="btn" style="margin-top:8px" onclick="extPushNow()">⬆️ 立即写入外部</button>
+      <button class="btn" style="margin-top:8px" onclick="extPullNow(true)">⬇️ 从外部读回</button>
+      <div class="pre" id="sync-backups" style="display:none;margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <div style="font-size:16px;font-weight:700;margin-bottom:6px">🔊 语音诊断</div>
+      <div class="hint" id="tts-diag" style="text-align:left;margin-bottom:10px"></div>
+      <div class="row">
+        <button class="btn btn-sm" onclick="ttsTestOffline()">🔊 测试系统朗读</button>
+      </div>
+    </div>
+    <div class="card">
+      <div style="font-size:16px;font-weight:700;margin-bottom:6px">🩺 自检</div>
+      <div class="hint" style="text-align:left;margin-bottom:10px">检查你的数据能不能存住。关掉浏览器再打开，数据还在就说明正常。</div>
+      <div id="adv-store" class="hint" style="text-align:left;margin-bottom:10px"></div>
+      <button class="btn btn-primary" onclick="openSelfTest()">运行自检</button>
+    </div>
+    <div class="card">
+      <div style="font-size:16px;font-weight:700;margin-bottom:8px">🗄 切换存储</div>
+      <div id="adv-backends"></div>
+    </div>
+    <div class="card">
+      <div style="font-size:16px;font-weight:700;margin-bottom:6px">🛡 双写保险</div>
+      <div class="hint" style="text-align:left;margin-bottom:10px">同一份数据同时写进两个地方，一个被清掉另一个还在。多占一点空间，建议开着。</div>
+      <button class="btn" id="adv-mirror" onclick="toggleMirror()">—</button>
+    </div>
+    <div class="hint" style="text-align:center" id="adv-ver"></div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="mask" id="m-edit"><div class="box">
+  <h3 id="edit-title">✏️ 修改词条</h3>
+  <label>英文</label>
+  <input id="edit-en" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <label>中文 / 含义（每条一个义项，可逐条删）</label>
+  <div id="edit-meanings"></div>
+  <button class="btn btn-sm" onclick="addMeaningRow()">+ 加一条义项 <span class="kbd">N</span></button>
+  <label style="margin-top:12px" id="edit-lv-label">各模式等级</label>
+  <div id="edit-lvs"></div>
+  <div class="hint" id="edit-lv-hint" style="text-align:left;margin:8px 0 12px">改了哪个模式的等级，就按新等级重算那个模式的下次复习日期；没改的保持原样。</div>
+  <div class="row">
+    <button class="btn btn-primary" onclick="saveEdit()">💾 保存 <span class="kbd">Ctrl+Enter</span></button>
+    <button class="btn" onclick="closeEdit()">取消 <span class="kbd">Q</span>/<span class="kbd">Esc</span></button>
+  </div>
+  <button class="btn btn-danger" style="margin-top:8px" onclick="deleteFromEdit()">🗑 删除此词 <span class="kbd">X</span></button>
+</div></div>
+
+<div class="mask" id="m-ask"><div class="box">
+  <h3 id="ask-title">确认</h3>
+  <div class="meta" id="ask-text" style="text-align:left"></div>
+  <input id="ask-input" type="text" style="display:none">
+  <div class="row">
+    <button class="btn" onclick="closeAsk()">取消 <span class="kbd">Q</span></button>
+    <button class="btn btn-danger" id="ask-ok" onclick="askOk()">确定 <span class="kbd">Enter</span></button>
+  </div>
+</div></div>
+
+<div class="mask" id="m-restore"><div class="box">
+  <h3>♻️ 恢复词条</h3>
+  <div class="meta" id="restore-text" style="text-align:left"></div>
+  <button class="btn btn-primary" onclick="doRestoreAsk('bank')">♻️ 回到词库（清空等级，重新学） <span class="kbd">B</span></button>
+  <button class="btn" style="margin-top:8px" onclick="doRestoreAsk('keep')">📈 保留等级继续复习 <span class="kbd">K</span></button>
+  <div class="hint" id="restore-hint" style="text-align:left;margin-top:8px">「回到词库」= 三个模式的等级全清，等你要学的时候再挑；「保留等级」= 原样回到在学，日期过期的顺延到今天。</div>
+  <button class="btn" style="margin-top:8px" onclick="closeModal('m-restore')">取消 <span class="kbd">Q</span></button>
+</div></div>
+
+<div class="mask" id="m-export"><div class="box">
+  <h3>📤 导出词库 JSON</h3>
+  <div class="hint" id="export-hint" style="text-align:left;margin-bottom:8px"></div>
+  <textarea id="export-text" rows="10" readonly></textarea>
+  <div class="row">
+    <button class="btn btn-primary" onclick="downloadExport()">💾 下载文件 <span class="kbd">D</span></button>
+    <button class="btn" onclick="copyExport()">📋 复制到剪贴板 <span class="kbd">C</span></button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="btn" onclick="downloadTxt()">📄 下载 TXT <span class="kbd">T</span></button>
+    <button class="btn" onclick="copyTxt()">📄 复制 TXT <span class="kbd">V</span></button>
+  </div>
+  <div class="hint" style="text-align:left;margin-top:8px">TXT = 每行「英文 | 中文」，只有单词和意思（不含等级/日期），适合拿去别处用或当简易备份。</div>
+  <div class="hint" id="export-status" style="text-align:left;margin-top:10px;min-height:18px"></div>
+  <button class="btn" style="margin-top:8px" onclick="closeModal('m-export')">关闭 <span class="kbd">Q</span></button>
+</div></div>
+
+<div class="mask" id="m-import"><div class="box">
+  <h3>📥 导入词库</h3>
+  <div class="chips" style="margin-bottom:10px">
+    <button class="chip on" id="ifmt-json" onclick="setImportFmt('json')">JSON 词库<small>带等级 / 进度 · <span class="kbd">1</span></small></button>
+    <button class="chip" id="ifmt-txt" onclick="setImportFmt('txt')">TXT 名单<small>只有英文和中文 · <span class="kbd">2</span></small></button>
+  </div>
+  <div class="hint" id="import-hint" style="text-align:left;margin-bottom:10px"></div>
+  <input id="import-file" type="file" accept=".json,.txt" style="display:none">
+  <button class="btn btn-primary" onclick="pickFile()">📂 选择文件（推荐） <span class="kbd">O</span></button>
+  <div class="hint" id="import-status" style="text-align:left;min-height:18px;margin:6px 0 10px"></div>
+  <div class="hint" style="text-align:left;margin-bottom:6px">或者：粘贴内容（备选）</div>
+  <textarea id="import-text" rows="6" placeholder='JSON：{"format":"vocab-deck","version":2,...}&#10;TXT：abundant | 丰富的'></textarea>
+  <div class="row">
+    <button class="btn" id="import-new-btn" onclick="doImport(false)">新建词库 <span class="kbd">N</span></button>
+    <button class="btn" id="import-merge-btn" onclick="doImport(true)">合并到当前词库 <span class="kbd">M</span></button>
+  </div>
+  <div class="hint" style="text-align:left;margin-top:8px">TXT 词条从未学习开始。JSON 可携带题型进度；导入为新词库时还会恢复文件中的间隔和上限，合并时沿用目标词库设置。</div>
+  <button class="btn" style="margin-top:8px" onclick="closeModal('m-import')">取消 <span class="kbd">Q</span></button>
+</div></div>
+
+<div class="mask" id="m-set"><div class="box">
+  <h3>⚙️ 设置（间隔只影响本词库 · 快捷键 <span class="kbd">S</span> 保存 <span class="kbd">R</span> 恢复默认 <span class="kbd">Q</span>/<span class="kbd">Esc</span> 关闭）</h3>
+  <div class="hint" style="text-align:left">左列是你自己的序列（可增删改），右列是艾宾浩斯参考值，固定不动。</div>
+  <div style="display:flex;gap:10px;margin:10px 0">
+    <div style="flex:1;min-width:0">
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px">我的间隔（天）</div>
+      <div id="set-rows"></div>
+      <button class="btn btn-sm" style="margin-top:6px" onclick="addIntervalRow()">+ 加一行 <span class="kbd">A</span></button>
+    </div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px">艾宾浩斯参考</div>
+      <div id="set-ref"></div>
+    </div>
+  </div>
+  <label>等级上限（默认 8）</label>
+  <input id="set-max" type="number" min="0" max="200">
+  <div class="hint" id="set-hint" style="text-align:left;margin-bottom:10px"></div>
+  <div class="row">
+    <button class="btn btn-primary" onclick="applyDeckSettings()">保存并重算 <span class="kbd">S</span></button>
+    <button class="btn" onclick="closeModal('m-set')">取消 <span class="kbd">Q</span></button>
+  </div>
+  <button class="btn btn-sm" style="margin-top:8px" onclick="resetIntervals()">恢复默认序列 <span class="kbd">R</span></button>
+</div></div>
+
+<div class="mask" id="m-self"><div class="box">
+  <h3>🩺 自检</h3>
+  <div class="pre" id="self-body"></div>
+  <button class="btn btn-primary" style="margin-top:10px" onclick="closeModal('m-self')">关闭 <span class="kbd">Q</span></button>
+</div></div>
+
+<div class="mask" id="m-keys"><div class="box">
+  <h3>⌨️ 快捷键表（不用鼠标完成所有操作）</h3>
+  <div class="pre" id="keys-body" style="font-size:13px"></div>
+  <button class="btn btn-primary" style="margin-top:10px" onclick="closeModal('m-keys')">关闭 <span class="kbd">Q</span>/<span class="kbd">Esc</span></button>
+</div></div>
+
+<style>
+.keys-t{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px}
+.keys-t th{text-align:left;color:#6366f1;font-size:12px;letter-spacing:1px;padding:4px 6px;border-bottom:1px solid #e5e7eb}
+.keys-t td{padding:4px 6px;border-bottom:1px solid #f3f4f6;vertical-align:top;line-height:1.7}
+</style>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
