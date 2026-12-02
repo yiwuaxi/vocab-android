@@ -41,9 +41,6 @@ function boot(){
     window.visualViewport.addEventListener('resize',fitView);
     window.visualViewport.addEventListener('scroll',fitView);
   }
-  if(window.speechSynthesis&&window.speechSynthesis.onvoiceschanged!==undefined){
-    try{window.speechSynthesis.onvoiceschanged=function(){pickVoice();};}catch(e){}
-  }
   var fi=$('import-file');
   if(fi)fi.addEventListener('change',function(){
     var f=fi.files&&fi.files[0];

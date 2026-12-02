@@ -32,6 +32,8 @@
 
 ## 从源码构建
 
+公开版在独立仓库的 `public-android-system-tts` 分支维护。Capacitor 从本仓库的 `www/` 同步应用资源，Android 工程位于本仓库的 `android/`。听写和发音测试仅调用 Android 系统朗读。
+
 需要 Node.js 22 或更高版本、JDK 21、Android SDK Platform 36 和 Build Tools 35.0.0 / 36.0.0。设置 `JAVA_HOME` 和 `ANDROID_HOME`。仓库随附已编译的 WebAssembly 核心，普通 Android 构建可以直接使用。
 
 在仓库根目录运行：

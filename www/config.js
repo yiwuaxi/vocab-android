@@ -9,7 +9,6 @@ export var CONFIG={
   levelHardCap:200,                             /* 等级硬上限，clampLevel/clampMaxLevel 共用 */
   dailyDefault:20,dailyMin:1,dailyMax:500,      /* 每日学习上限（默认/最小/最大） */
   toastMs:2200,                                 /* toast 提示停留时长 */
-  ttsRate:0.95,                                 /* 浏览器 speechSynthesis 语速 */
   extPushDelayMs:600                            /* EXT_SYNC 外部同步写盘的节流间隔 */
 };
 export var MODES=['A','B','C'];
